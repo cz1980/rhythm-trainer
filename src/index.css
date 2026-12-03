@@ -1,0 +1,92 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --pink-500: oklch(63% 0.235 352);
+    --pink-600: oklch(56% 0.22 352);
+    --pink-100: oklch(95% 0.035 352);
+    --ink-900: oklch(25% 0.025 285);
+    --ink-600: oklch(48% 0.025 285);
+    --ink-400: oklch(65% 0.02 285);
+    --paper-50: oklch(98.5% 0.006 285);
+    --paper-100: oklch(96.5% 0.009 285);
+    --line: oklch(90% 0.012 285);
+    --background: var(--paper-100);
+    --foreground: var(--ink-900);
+    --card: var(--paper-50);
+    --card-foreground: var(--ink-900);
+    --popover: var(--paper-50);
+    --popover-foreground: var(--ink-900);
+    --primary: var(--pink-500);
+    --primary-foreground: oklch(99% 0.003 352);
+    --secondary: oklch(94% 0.012 285);
+    --secondary-foreground: var(--ink-900);
+    --muted: oklch(94% 0.012 285);
+    --muted-foreground: var(--ink-600);
+    --accent: var(--pink-100);
+    --accent-foreground: var(--pink-600);
+    --destructive: oklch(58% 0.2 25);
+    --destructive-foreground: oklch(99% 0 0);
+    --border: var(--line);
+    --input: var(--line);
+    --ring: var(--pink-500);
+    --radius: 0.75rem;
+    --page-bg: var(--paper-100);
+    --panel-bg: var(--paper-50);
+    --score-bg: var(--paper-50);
+    --score-ink: var(--ink-900);
+    --muted-text: var(--ink-600);
+    --soft-bg: oklch(96% 0.012 285);
+    --shadow: 0 12px 36px oklch(25% 0.025 285 / 0.07);
+  }
+  .dark {
+    --pink-100: oklch(32% 0.07 352);
+    --ink-900: oklch(94% 0.01 285);
+    --ink-600: oklch(74% 0.02 285);
+    --ink-400: oklch(60% 0.02 285);
+    --paper-50: oklch(25% 0.025 285);
+    --paper-100: oklch(19% 0.022 285);
+    --line: oklch(35% 0.025 285);
+    --background: var(--paper-100);
+    --foreground: var(--ink-900);
+    --card: var(--paper-50);
+    --card-foreground: var(--ink-900);
+    --popover: var(--paper-50);
+    --popover-foreground: var(--ink-900);
+    --primary: var(--pink-500);
+    --primary-foreground: oklch(99% 0.003 352);
+    --secondary: oklch(31% 0.025 285);
+    --secondary-foreground: var(--ink-900);
+    --muted: oklch(31% 0.025 285);
+    --muted-foreground: var(--ink-600);
+    --accent: var(--pink-100);
+    --accent-foreground: oklch(82% 0.11 352);
+    --border: var(--line);
+    --input: var(--line);
+    --soft-bg: oklch(29% 0.025 285);
+    --shadow: 0 12px 36px oklch(10% 0.02 285 / 0.25);
+  }
+  * { box-sizing: border-box; border-color: var(--line); }
+  html { color-scheme: light; }
+  html.dark { color-scheme: dark; }
+  body {
+    margin: 0;
+    min-width: 320px;
+    min-height: 100dvh;
+    background: var(--page-bg);
+    color: var(--foreground);
+    font-family: "Segoe UI Variable", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    font-size: 16px;
+    line-height: 1.55;
+  }
+  button, input, select { font: inherit; }
+  button, select, input[type="range"], label:has(input) { cursor: pointer; }
+  button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity: .45; }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+    outline: 3px solid oklch(63% 0.235 352 / .35);
+    outline-offset: 2px;
+  }
+  ::selection { background: var(--pink-100); color: var(--foreground); }
+}
