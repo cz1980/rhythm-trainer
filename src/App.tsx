@@ -11,7 +11,10 @@ import type { DurationKey, Exercise, PlaybackPosition, RhythmSettings } from './
 import './App.css'
 
 type ModalName = 'time' | 'rhythm' | 'voice' | 'measures' | 'settings' | 'challenge' | 'metro' | null
-interface ChallengeOptions { prepare: number; bpm: number; cursor: boolean; metronome: boolean; hide: boolean; calibration: boolean }
+/** 挑战参数：速度统一取首页 BPM 控件，准备时间固定，不再单独配置 */
+interface ChallengeOptions { cursor: boolean; metronome: boolean; hide: boolean; calibration: boolean }
+/** 挑战开始前的固定倒计时（秒） */
+const CHALLENGE_PREPARE = 3
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 const loadSettings = (): RhythmSettings => {
@@ -31,6 +34,8 @@ export default function App() {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [modal, setModal] = useState<ModalName>(null)
   const [bpm, setBpm] = useState(80)
+  /** BPM 输入框的文本态：允许输入过程中为空或不足三位，失焦时再夹取到 30–240 */
+  const [bpmText, setBpmText] = useState('80')
   const [playing, setPlaying] = useState(false)
   const [metroOn, setMetroOn] = useState(false)
   const [metroTick, setMetroTick] = useState(0)
@@ -38,7 +43,7 @@ export default function App() {
   const [activePosition, setActivePosition] = useState<PlaybackPosition | null>(null)
   const [practiceCount, setPracticeCount] = useState(() => Number(localStorage.getItem('rhythm-count') || 0))
   const [toast, setToast] = useState('')
-  const [challengeOptions, setChallengeOptions] = useState<ChallengeOptions>({ prepare: 6, bpm: 80, cursor: true, metronome: true, hide: false, calibration: false })
+  const [challengeOptions, setChallengeOptions] = useState<ChallengeOptions>({ cursor: true, metronome: true, hide: false, calibration: false })
   const [challengeRunning, setChallengeRunning] = useState(false)
   const [countdown, setCountdown] = useState(0)
   const [challengeResult, setChallengeResult] = useState<{ hits: number; total: number; accuracy: number; early: number; late: number } | null>(null)
@@ -54,6 +59,19 @@ export default function App() {
   const t = (key: Parameters<typeof translate>[1]) => translate(settings.language, key)
 
   const notify = useCallback((message: string) => { setToast(message); window.setTimeout(() => setToast(''), 2200) }, [])
+  /** 失焦/回车时提交 BPM：夹取到 30–240，空值或非法值回退到当前速度 */
+  const commitBpm = (raw: string) => {
+    const parsed = Number(raw)
+    const next = raw.trim() !== '' && Number.isFinite(parsed) ? Math.max(30, Math.min(240, Math.round(parsed))) : bpm
+    setBpm(next)
+    setBpmText(String(next))
+  }
+  /** +/- 按钮改速：同时同步输入框文本，避免显示与实际速度脱节 */
+  const stepBpm = (delta: number) => {
+    const next = Math.max(30, Math.min(240, bpm + delta))
+    setBpm(next)
+    setBpmText(String(next))
+  }
   const markJudged = useCallback((position: PlaybackPosition, result: 'hit' | 'miss') => {
     setJudged(previous => ({ ...previous, [judgeKeyOf(position.measure, position.voice, position.event)]: result }))
   }, [])
@@ -81,7 +99,8 @@ export default function App() {
     audio.current.stop()
     setMetroOn(false); setPlaying(true); setActivePosition(null); setChallengeResult(null); setJudged({})
     challengeHits.current = []
-    const currentBpm = challenge ? challengeOptions.bpm : bpm
+    // 挑战与普通播放统一使用首页 BPM，保证「设置里的速度」只有一个来源
+    const currentBpm = bpm
     audio.current.startExercise(exercise, settings, currentBpm, {
       metronome: challenge ? challengeOptions.metronome : true,
       countIn: challenge,
@@ -162,7 +181,6 @@ export default function App() {
   const openModal = (name: ModalName) => {
     stopAll()
     setDraft(clone(settings))
-    if (name === 'challenge') setChallengeOptions(previous => ({ ...previous, bpm }))
     setModal(name)
   }
   const saveModal = () => { setSettings(clone(draft)); setModal(null); notify('设置已保存') }
@@ -188,13 +206,26 @@ export default function App() {
     launchChallenge()
   }
 
-  /** 首页一键开始挑战：用当前已保存的设置和首页 BPM，不需要打开弹窗 */
-  const launchChallenge = (useHomeBpm = false) => {
+  /** 开始挑战：速度取首页 BPM，准备时间固定为 CHALLENGE_PREPARE 秒 */
+  const launchChallenge = () => {
     stopAll()
-    if (useHomeBpm) setChallengeOptions(previous => ({ ...previous, bpm }))
     setChallengeResult(null)
     setChallengeRunning(true)
-    setCountdown(challengeOptions.prepare)
+    setCountdown(CHALLENGE_PREPARE)
+    setHidden(false)
+  }
+
+  /** 再来一次：把上一轮的判定颜色、命中记录、光标和结果全部重置，再走一遍倒计时 */
+  const restartChallenge = () => {
+    audio.current.stop()
+    challengeHits.current = []
+    setJudged({})
+    setActivePosition(null)
+    setHitFeedback('')
+    setPlaying(false)
+    setChallengeResult(null)
+    setCountdown(CHALLENGE_PREPARE)
+    setChallengeRunning(true)
     setHidden(false)
   }
 
@@ -235,10 +266,9 @@ export default function App() {
 
   const renderChallengeModal = () => <div className="challenge-form">
     <div className="challenge-intro"><Trophy size={28}/><div><h3>用键盘或 MIDI 完成节奏挑战</h3><p>F 演奏下声部，J 或空格演奏上声部。系统会判断每次击打的时机。</p></div></div>
-    <div className="two-columns"><Field label="准备时间（秒）"><input type="number" min="0" max="60" value={challengeOptions.prepare} onChange={event => setChallengeOptions(value => ({...value,prepare:Math.max(0,Math.min(60,Number(event.target.value)))}))}/></Field><Field label="挑战 BPM"><input type="number" min="30" max="240" value={challengeOptions.bpm} onChange={event => setChallengeOptions(value => ({...value,bpm:Math.max(30,Math.min(240,Number(event.target.value)))}))}/></Field></div>
     <div className="check-grid"><CheckCard label="显示光标" checked={challengeOptions.cursor} onChange={() => setChallengeOptions(value => ({...value,cursor:!value.cursor}))}/><CheckCard label="节拍器" checked={challengeOptions.metronome} onChange={() => setChallengeOptions(value => ({...value,metronome:!value.metronome}))}/><CheckCard label="逐小节隐藏" checked={challengeOptions.hide} onChange={() => setChallengeOptions(value => ({...value,hide:!value.hide}))}/><CheckCard label="输入校准" checked={challengeOptions.calibration} onChange={() => setChallengeOptions(value => ({...value,calibration:!value.calibration}))}/></div>
     {challengeOptions.calibration && <Field label="输入延迟补偿（毫秒）"><input type="number" min="-200" max="200" value={draft.latency} onChange={event => setDraft(value => ({...value,latency:Number(event.target.value)}))}/></Field>}
-    <p className="form-hint">倒计时后先提供一小节预备拍。允许误差为 ±190 ms，每个音符只计一次。</p>
+    <p className="form-hint">速度取自首页 BPM 控件。开始后先倒计时 {CHALLENGE_PREPARE} 秒，再提供一小节预备拍。允许误差为 ±190 ms，每个音符只计一次。</p>
   </div>
 
   const renderMetroModal = () => {
@@ -261,13 +291,13 @@ export default function App() {
       <div className="score-toolbar"><div><span className="overline">{t('exercise')} {String(currentIndex+1).padStart(2,'0')}</span><div className="exercise-tags"><span>{exercise.timeSignature}</span><span>{exercise.measureCount} 小节</span><span>{settings.voiceMode === 'single' ? '单声部' : '双声部'}</span></div></div><div className="exercise-nav"><button className="icon-button" onClick={() => navigateExercise(-1)} aria-label={t('previous')}><ChevronLeft size={20}/></button><span className="history-label">历史练习</span><button className="icon-button" onClick={() => navigateExercise(1)} aria-label={t('next')}><ChevronRight size={20}/></button></div></div>
       {challengeRunning && countdown > 0 && <div className="countdown"><span>{t('ready')}</span><strong>{countdown}</strong><span>{t('seconds')}</span><button onClick={stopAll}>取消挑战</button></div>}
       {challengeRunning && playing && <div className="live-challenge"><span className="live-dot"/>挑战进行中<strong>{hitCount} / {expectedTotal()}</strong><span className="hit-feedback">{hitFeedback}</span><button onClick={stopAll}>结束</button></div>}
-      {challengeResult && <div className="result-banner"><div><Trophy size={24}/><span>挑战完成</span></div><strong>{challengeResult.accuracy}<small>%</small></strong><p>命中 {challengeResult.hits}/{challengeResult.total} · 偏早 {challengeResult.early} · 偏晚 {challengeResult.late}</p><button onClick={() => {setChallengeResult(null);setCountdown(challengeOptions.prepare);setChallengeRunning(true)}}>再来一次</button></div>}
-      <Score exercise={exercise} voiceMode={settings.voiceMode} activePosition={activePosition} judged={challengeRunning || Object.keys(judged).length ? judged : undefined} hidden={hidden} progressiveHidden={challengeRunning && challengeOptions.hide}/>
-      <div className="transport"><button className="primary-button" onClick={regenerate}><Sparkles size={18}/>{t('generate')}</button><div className="transport-group"><button className="secondary-button" onClick={() => {if(playing||metroOn)stopAll();else startPlayback(false)}}>{playing?<Pause size={18}/>:<Play size={18}/>}<span>{playing?t('stop'):t('play')}</span></button><button className="icon-button bordered" onClick={() => setHidden(value => !value)} aria-label={hidden?t('show'):t('hide')}>{hidden?<Eye size={19}/>:<EyeOff size={19}/>}</button><button className={metroOn?'icon-button bordered active':'icon-button bordered'} onClick={toggleMetronome} aria-label={t('metronome')}><TimerReset size={19}/></button></div><button className="challenge-start" onClick={() => launchChallenge(true)} disabled={challengeRunning} aria-label="开始挑战模式"><Trophy size={18}/><span>{challengeRunning ? '挑战进行中' : '开始挑战'}</span></button><div className="bpm-control"><button onClick={() => setBpm(value => Math.max(30,value-1))} aria-label="降低 BPM"><Minus size={15}/></button><input aria-label="BPM" type="number" min="30" max="240" value={bpm} onChange={event => setBpm(Math.max(30,Math.min(240,Number(event.target.value))))}/><span>BPM</span><button onClick={() => setBpm(value => Math.min(240,value+1))} aria-label="提高 BPM"><Plus size={15}/></button></div><button className="icon-button bordered" onClick={() => openModal('metro')} aria-label="节拍器节奏设置"><Settings2 size={18}/></button></div>
+      {challengeResult && <div className="result-banner"><div><Trophy size={24}/><span>挑战完成</span></div><strong>{challengeResult.accuracy}<small>%</small></strong><p>命中 {challengeResult.hits}/{challengeResult.total} · 偏早 {challengeResult.early} · 偏晚 {challengeResult.late}</p><button onClick={restartChallenge}>再来一次</button></div>}
+      <Score exercise={exercise} voiceMode={settings.voiceMode} activePosition={activePosition} judged={judged} hidden={hidden} progressiveHidden={challengeRunning && challengeOptions.hide}/>
+      <div className="transport"><button className="primary-button" onClick={regenerate}><Sparkles size={18}/>{t('generate')}</button><div className="transport-group"><button className="secondary-button" onClick={() => {if(playing||metroOn)stopAll();else startPlayback(false)}}>{playing?<Pause size={18}/>:<Play size={18}/>}<span>{playing?t('stop'):t('play')}</span></button><button className="icon-button bordered" onClick={() => setHidden(value => !value)} aria-label={hidden?t('show'):t('hide')}>{hidden?<Eye size={19}/>:<EyeOff size={19}/>}</button><button className={metroOn?'icon-button bordered active':'icon-button bordered'} onClick={toggleMetronome} aria-label={t('metronome')}><TimerReset size={19}/></button></div><button className="challenge-start" onClick={launchChallenge} disabled={challengeRunning} aria-label="开始挑战模式"><Trophy size={18}/><span>{challengeRunning ? '挑战进行中' : '开始挑战'}</span></button><div className="bpm-control"><button onClick={() => stepBpm(-1)} aria-label="降低 BPM"><Minus size={15}/></button><input aria-label="BPM" type="text" inputMode="numeric" pattern="[0-9]*" value={bpmText} onChange={event => { const raw = event.target.value.replace(/[^0-9]/g, '').slice(0, 3); setBpmText(raw); const parsed = Number(raw); if (raw !== '' && parsed >= 30 && parsed <= 240) setBpm(parsed) }} onBlur={event => commitBpm(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}/><span>BPM</span><button onClick={() => stepBpm(1)} aria-label="提高 BPM"><Plus size={15}/></button></div><button className="icon-button bordered" onClick={() => openModal('metro')} aria-label="节拍器节奏设置"><Settings2 size={18}/></button></div>
       {metroOn && <div className="metronome-strip"><span className={metroTick%2===0?'pulse active':'pulse'}/><span>节拍器运行中</span><strong>{bpm} BPM</strong><button onClick={toggleMetronome}>停止</button></div>}
     </section>
 
-    <aside className="practice-sidebar"><section className="tempo-card"><div className="side-heading"><CircleGauge size={19}/><h2>当前训练</h2></div><div className="tempo-number"><strong>{challengeRunning?challengeOptions.bpm:bpm}</strong><span>BPM</span></div><div className="tempo-scale"><span>慢速</span><div><i style={{width:`${Math.min(100,(bpm-30)/210*100)}%`}}/></div><span>快速</span></div><p>先从能准确演奏的速度开始，再每次提高 5 BPM。</p></section>
+    <aside className="practice-sidebar"><section className="tempo-card"><div className="side-heading"><CircleGauge size={19}/><h2>当前训练</h2></div><div className="tempo-number"><strong>{bpm}</strong><span>BPM</span></div><div className="tempo-scale"><span>慢速</span><div><i style={{width:`${Math.min(100,(bpm-30)/210*100)}%`}}/></div><span>快速</span></div><p>先从能准确演奏的速度开始，再每次提高 5 BPM。</p></section>
       <section className="counter-card"><div className="side-heading"><Gauge size={19}/><h2>{t('practiceCount')}</h2></div><div className="counter-value"><strong>{practiceCount}</strong><span>次完成</span></div><div className="counter-actions"><button onClick={() => setPracticeCount(value => value+1)}><Plus size={17}/>记录一次</button><button onClick={() => setPracticeCount(value => Math.max(0,value-1))} aria-label="减少计数"><Minus size={17}/></button><button onClick={() => setPracticeCount(0)} aria-label="清零计数"><RotateCcw size={16}/></button></div></section>
       <section className="shortcut-card"><div className="side-heading"><Volume2 size={19}/><h2>演奏输入</h2></div><div className="key-row"><kbd>F</kbd><span>下声部 · {soundLabel(settings.lowerSound)}</span></div><div className="key-row"><kbd>J</kbd><span>上声部 · {soundLabel(settings.upperSound)}</span></div><p>挑战模式也支持 MIDI 输入与延迟校准。</p></section>
       <button className="export-button" onClick={() => {exportMusicXml(exercise);notify('乐谱已导出为 MusicXML')}}><Download size={17}/>{t('export')}<span>MusicXML</span></button>
