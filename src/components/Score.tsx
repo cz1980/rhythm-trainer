@@ -10,7 +10,6 @@ interface ScoreProps {
   /** 挑战模式逐音判定结果：key = `${小节}:${声部}:${事件序号}` */
   judged?: Record<string, 'hit' | 'miss'>
   hidden?: boolean
-  progressiveHidden?: boolean
 }
 
 /** 判定配色（与参考站一致） */
@@ -28,7 +27,7 @@ const SINGLE_KEY = 'b/4'
 const ROW_HEIGHT = 178
 const STAVE_OFFSET = 38
 
-export default function Score({ exercise, voiceMode, activePosition, judged, hidden, progressiveHidden }: ScoreProps) {
+export default function Score({ exercise, voiceMode, activePosition, judged, hidden }: ScoreProps) {
   const host = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(900)
   /** 音符 id / 判定颜色缓存：用于按需上色，避免每次判定都重排整页 */
@@ -178,29 +177,6 @@ export default function Score({ exercise, voiceMode, activePosition, judged, hid
       })
     })
   }, [exercise, width, voiceMode, hidden])
-
-  // 渐进隐藏：单独 effect 覆盖已演奏小节，避免重复排版
-  useEffect(() => {
-    const svg = host.current?.querySelector('svg')
-    if (!svg) return
-    svg.querySelectorAll('.score-cover').forEach(node => node.remove())
-    if (!progressiveHidden || !activePosition) return
-    const perRow = width < 560 ? 1 : width < 900 ? 2 : Math.min(4, exercise.measureCount)
-    const measureWidth = (width - 16) / perRow
-    for (let index = 0; index < activePosition.measure; index++) {
-      const row = Math.floor(index / perRow)
-      const col = index % perRow
-      const cover = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
-      cover.setAttribute('class', 'score-cover')
-      // 左移 3px 盖住小节起始的纵线，避免露出一根孤立竖线
-      cover.setAttribute('x', String(8 + col * measureWidth - 3))
-      cover.setAttribute('y', String(row * ROW_HEIGHT + STAVE_OFFSET - 6))
-      cover.setAttribute('width', String(measureWidth - 1))
-      cover.setAttribute('height', '132')
-      cover.setAttribute('rx', '8')
-      svg.appendChild(cover)
-    }
-  }, [progressiveHidden, activePosition, width, exercise])
 
   // 逐音判定上色：只改动符头，不触发整页重排（符干、符杠、重音保持黑色，贴近参考站观感）
   useEffect(() => {
