@@ -3,6 +3,9 @@ import { getBeatUnits, getMeasureUnits } from './rhythm'
 
 interface ScheduledEvent { time: number; position: PlaybackPosition; eventId: string; voice: VoiceKey; rest: boolean }
 
+/** 打击判定窗口（秒）：早/晚各 190ms 都算命中 */
+const HIT_WINDOW = 0.19
+
 export class AudioEngine {
   private ctx?: AudioContext
   private sources: AudioScheduledSourceNode[] = []
@@ -201,9 +204,9 @@ export class AudioEngine {
     | null {
     if (!this.ctx || !this.challengeStart) return null
     const now = this.ctx.currentTime - latency / 1000
-    // 正式时间线开始前（count-in 预备拍阶段）的敲击直接忽略，
-    // 否则第一拍之前按键会被算成「未命中」并闪一下反馈
-    if (now < this.challengeStart - 0.02) return null
+    // 预备拍阶段（第一个音判定窗口之前）的敲击直接忽略，避免误报「未命中」并闪反馈。
+    // 阈值必须与 HIT_WINDOW 一致：若比窗口更严，会把第一个音的「提前按」判成漏音。
+    if (now < this.challengeStart - HIT_WINDOW) return null
     const candidates = this.challengeEvents.filter(event => !event.rest && event.voice === voice && !this.settled.has(event.eventId))
     let nearest: ScheduledEvent | undefined
     let difference = Infinity
@@ -211,7 +214,7 @@ export class AudioEngine {
       const delta = now - event.time
       if (Math.abs(delta) < Math.abs(difference)) { nearest = event; difference = delta }
     })
-    if (!nearest || Math.abs(difference) > 0.19) return { hit: false, difference }
+    if (!nearest || Math.abs(difference) > HIT_WINDOW) return { hit: false, difference }
     this.settled.add(nearest.eventId)
     return { hit: true, difference, eventId: nearest.eventId, position: nearest.position }
   }
