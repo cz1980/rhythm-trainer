@@ -30,6 +30,14 @@ export default function CustomRhythmEditor({ settings, onChange, bpm, audio, onN
   const target = getMeasureUnits(signature)
   const used = pattern.events.reduce((sum, event) => sum + event.units, 0)
   const preview = useMemo<Exercise>(() => ({ id: 'custom-preview', timeSignature: signature, measureCount: 1, measures: [{ upper: pattern.events, lower: [] }] }), [pattern.events, signature])
+  /**
+   * 试听必须出声：乐器音色选「无」时是给正式演奏用的（只留节拍器），
+   * 若直接复用会让试听按钮完全静音，因此这里回退到中性打击音（木鱼）。
+   */
+  const previewSettings = useMemo(() => {
+    const fallback = (sound: string) => (sound === 'none' ? 'wood' : sound)
+    return { ...settings, upperSound: fallback(settings.upperSound), lowerSound: fallback(settings.lowerSound) }
+  }, [settings])
 
   useEffect(() => () => { audio.stop() }, [audio])
 
@@ -66,7 +74,7 @@ export default function CustomRhythmEditor({ settings, onChange, bpm, audio, onN
     if (playing) { audio.stop(); setPlaying(false); setActivePosition(null); return }
     if (!pattern.events.length) return
     audio.stop(); setPlaying(true)
-    audio.startExercise(preview, settings, bpm, {
+    audio.startExercise(preview, previewSettings, bpm, {
       metronome: false, countIn: false,
       onPosition: setActivePosition,
       onEnd: () => { setPlaying(false); setActivePosition(null) },
