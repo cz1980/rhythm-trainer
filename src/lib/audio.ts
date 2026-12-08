@@ -201,6 +201,9 @@ export class AudioEngine {
     | null {
     if (!this.ctx || !this.challengeStart) return null
     const now = this.ctx.currentTime - latency / 1000
+    // 正式时间线开始前（count-in 预备拍阶段）的敲击直接忽略，
+    // 否则第一拍之前按键会被算成「未命中」并闪一下反馈
+    if (now < this.challengeStart - 0.02) return null
     const candidates = this.challengeEvents.filter(event => !event.rest && event.voice === voice && !this.settled.has(event.eventId))
     let nearest: ScheduledEvent | undefined
     let difference = Infinity

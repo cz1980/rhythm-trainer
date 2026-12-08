@@ -71,10 +71,8 @@ input[type="range"] { accent-color: var(--pink-500); min-height: 24px; }
 .metronome-strip button { border: 0; background: transparent; color: var(--pink-600); font-weight: 700; min-height: 32px; }
 .pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--line); transition: transform 100ms, background-color 100ms; }
 .pulse.active { background: var(--pink-500); transform: scale(1.35); }
-.countdown, .live-challenge, .result-banner { margin: 16px 20px 0; border-radius: 12px; }
-.countdown { display: flex; align-items: baseline; justify-content: center; gap: 10px; padding: 14px; background: var(--ink-900); color: var(--paper-50); }
-.countdown strong { font-size: 32px; line-height: 1; color: oklch(82% .14 352); }
-.countdown button, .live-challenge button { margin-left: 12px; min-height: 36px; border: 0; border-radius: 8px; padding: 0 12px; }
+.live-challenge, .result-banner { margin: 16px 20px 0; border-radius: 12px; }
+.live-challenge button { margin-left: 12px; min-height: 36px; border: 0; border-radius: 8px; padding: 0 12px; }
 .live-challenge { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--pink-100); font-size: 14px; }
 .live-challenge strong { margin-left: auto; }
 .live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--pink-500); }

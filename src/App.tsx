@@ -11,10 +11,8 @@ import type { DurationKey, Exercise, PlaybackPosition, RhythmSettings } from './
 import './App.css'
 
 type ModalName = 'time' | 'rhythm' | 'voice' | 'measures' | 'settings' | 'challenge' | 'metro' | null
-/** 挑战参数：速度统一取首页 BPM 控件，准备时间固定，不再单独配置 */
+/** 挑战参数：速度统一取首页 BPM 控件，不再单独配置 */
 interface ChallengeOptions { cursor: boolean; metronome: boolean; calibration: boolean }
-/** 挑战开始前的固定倒计时（秒） */
-const CHALLENGE_PREPARE = 3
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 const loadSettings = (): RhythmSettings => {
@@ -45,7 +43,6 @@ export default function App() {
   const [toast, setToast] = useState('')
   const [challengeOptions, setChallengeOptions] = useState<ChallengeOptions>({ cursor: true, metronome: true, calibration: false })
   const [challengeRunning, setChallengeRunning] = useState(false)
-  const [countdown, setCountdown] = useState(0)
   const [challengeResult, setChallengeResult] = useState<{ hits: number; total: number; accuracy: number; early: number; late: number } | null>(null)
   const [hitFeedback, setHitFeedback] = useState('')
   /** 挑战模式下逐音的判定结果，用于谱面红/绿反馈 */
@@ -77,7 +74,7 @@ export default function App() {
   }, [])
   const hitCount = Object.values(judged).filter(value => value === 'hit').length
   const stopAll = useCallback(() => {
-    audio.current.stop(); setPlaying(false); setMetroOn(false); setActivePosition(null); setChallengeRunning(false); setCountdown(0); setJudged({})
+    audio.current.stop(); setPlaying(false); setMetroOn(false); setActivePosition(null); setChallengeRunning(false); setJudged({})
   }, [])
 
   // 仅开发环境：把当前练习与音频引擎暴露到 window，便于端到端测试挑战判定
@@ -118,15 +115,6 @@ export default function App() {
       },
     })
   }, [exercise, settings, bpm, challengeOptions, expectedTotal, markJudged])
-
-  useEffect(() => {
-    if (!challengeRunning || countdown <= 0) return
-    const timer = window.setTimeout(() => setCountdown(value => value - 1), 1000)
-    return () => window.clearTimeout(timer)
-  }, [challengeRunning, countdown])
-  useEffect(() => {
-    if (challengeRunning && countdown === 0 && !playing && !challengeResult) startPlayback(true)
-  }, [challengeRunning, countdown, playing, challengeResult, startPlayback])
 
   const judge = useCallback((voice: 'upper' | 'lower') => {
     const result = audio.current.judgeInput(voice, settings.latency)
@@ -206,27 +194,23 @@ export default function App() {
     launchChallenge()
   }
 
-  /** 开始挑战：速度取首页 BPM，准备时间固定为 CHALLENGE_PREPARE 秒 */
+  /**
+   * 开始挑战：不再有独立倒计时，点击后直接进入 count-in 预备拍。
+   * 预备拍长度等于一个完整小节：4/4 响 4 下、3/4 响 3 下、6/8 按附点四分响 2 下。
+   */
   const launchChallenge = () => {
     stopAll()
-    setChallengeResult(null)
     setChallengeRunning(true)
-    setCountdown(CHALLENGE_PREPARE)
     setHidden(false)
+    startPlayback(true)
   }
 
-  /** 再来一次：把上一轮的判定颜色、命中记录、光标和结果全部重置，再走一遍倒计时 */
+  /** 再来一次：清空上一轮的判定与结果，直接重新走预备拍 */
   const restartChallenge = () => {
-    audio.current.stop()
-    challengeHits.current = []
-    setJudged({})
-    setActivePosition(null)
     setHitFeedback('')
-    setPlaying(false)
-    setChallengeResult(null)
-    setCountdown(CHALLENGE_PREPARE)
     setChallengeRunning(true)
     setHidden(false)
+    startPlayback(true)
   }
 
   const renderTimeModal = () => <>
@@ -268,7 +252,7 @@ export default function App() {
     <div className="challenge-intro"><Trophy size={28}/><div><h3>用键盘或 MIDI 完成节奏挑战</h3><p>F 演奏下声部，J 或空格演奏上声部。系统会判断每次击打的时机。</p></div></div>
     <div className="check-grid"><CheckCard label="显示光标" checked={challengeOptions.cursor} onChange={() => setChallengeOptions(value => ({...value,cursor:!value.cursor}))}/><CheckCard label="节拍器" checked={challengeOptions.metronome} onChange={() => setChallengeOptions(value => ({...value,metronome:!value.metronome}))}/><CheckCard label="输入校准" checked={challengeOptions.calibration} onChange={() => setChallengeOptions(value => ({...value,calibration:!value.calibration}))}/></div>
     {challengeOptions.calibration && <Field label="输入延迟补偿（毫秒）"><input type="number" min="-200" max="200" value={draft.latency} onChange={event => setDraft(value => ({...value,latency:Number(event.target.value)}))}/></Field>}
-    <p className="form-hint">速度取自首页 BPM 控件。开始后先倒计时 {CHALLENGE_PREPARE} 秒，再提供一小节预备拍。允许误差为 ±190 ms，每个音符只计一次。</p>
+    <p className="form-hint">速度取自首页 BPM 控件。开始后按拍号先响一小节预备拍（4/4 响 4 下、3/4 响 3 下），随后开始判定。允许误差为 ±190 ms，每个音符只计一次。</p>
   </div>
 
   const renderMetroModal = () => {
@@ -289,7 +273,6 @@ export default function App() {
 
     <main className="main-grid"><section className="score-panel">
       <div className="score-toolbar"><div><span className="overline">{t('exercise')} {String(currentIndex+1).padStart(2,'0')}</span><div className="exercise-tags"><span>{exercise.timeSignature}</span><span>{exercise.measureCount} 小节</span><span>{settings.voiceMode === 'single' ? '单声部' : '双声部'}</span></div></div><div className="exercise-nav"><button className="icon-button" onClick={() => navigateExercise(-1)} aria-label={t('previous')}><ChevronLeft size={20}/></button><span className="history-label">历史练习</span><button className="icon-button" onClick={() => navigateExercise(1)} aria-label={t('next')}><ChevronRight size={20}/></button></div></div>
-      {challengeRunning && countdown > 0 && <div className="countdown"><span>{t('ready')}</span><strong>{countdown}</strong><span>{t('seconds')}</span><button onClick={stopAll}>取消挑战</button></div>}
       {challengeRunning && playing && <div className="live-challenge"><span className="live-dot"/>挑战进行中<strong>{hitCount} / {expectedTotal()}</strong><span className="hit-feedback">{hitFeedback}</span><button onClick={stopAll}>结束</button></div>}
       {challengeResult && <div className="result-banner"><div><Trophy size={24}/><span>挑战完成</span></div><strong>{challengeResult.accuracy}<small>%</small></strong><p>命中 {challengeResult.hits}/{challengeResult.total} · 偏早 {challengeResult.early} · 偏晚 {challengeResult.late}</p><button onClick={restartChallenge}>再来一次</button></div>}
       <Score exercise={exercise} voiceMode={settings.voiceMode} activePosition={activePosition} judged={judged} hidden={hidden}/>
